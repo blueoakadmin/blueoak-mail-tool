@@ -1,0 +1,1647 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gmail下書き一括作成ツール</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://unpkg.com/papaparse@5.4.1/papaparse.min.js"></script>
+  <style>
+    :root {
+      --navy-950: #0f172a;
+      --navy-900: #172554;
+      --navy-800: #1e3a5f;
+      --navy-700: #27496d;
+      --slate-50: #f8fafc;
+      --slate-100: #f1f5f9;
+      --slate-200: #e2e8f0;
+      --slate-300: #cbd5e1;
+      --slate-500: #64748b;
+      --slate-700: #334155;
+      --emerald-500: #10b981;
+      --emerald-700: #047857;
+      --amber-500: #f59e0b;
+      --red-500: #ef4444;
+      --white: #ffffff;
+      --shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
+      --radius: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic", sans-serif;
+      background: linear-gradient(180deg, #eef4fb 0%, #f8fafc 18%, #f8fafc 100%);
+      color: var(--navy-950);
+    }
+
+    a {
+      color: #1d4ed8;
+    }
+
+    .app-shell {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 32px 16px 48px;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, var(--navy-950), var(--navy-800));
+      border-radius: 24px;
+      padding: 28px;
+      color: var(--white);
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+    }
+
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      line-height: 1.3;
+    }
+
+    .hero p {
+      margin: 0;
+      color: rgba(255, 255, 255, 0.86);
+      line-height: 1.7;
+    }
+
+    .step-indicator {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin: 20px 0 24px;
+    }
+
+    .step-card {
+      flex: 1 1 180px;
+      min-width: 0;
+      border: 1px solid var(--slate-200);
+      border-radius: 18px;
+      background: var(--white);
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
+      transition: 0.2s ease;
+      cursor: pointer;
+    }
+
+    .step-card.disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+    }
+
+    .step-card.current {
+      border-color: #2563eb;
+      box-shadow: 0 10px 24px rgba(37, 99, 235, 0.18);
+      transform: translateY(-1px);
+    }
+
+    .step-badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      background: var(--slate-100);
+      color: var(--navy-950);
+      border: 1px solid var(--slate-200);
+      flex-shrink: 0;
+    }
+
+    .step-badge.done {
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--emerald-700);
+      border-color: rgba(16, 185, 129, 0.32);
+    }
+
+    .step-card h3 {
+      margin: 0;
+      font-size: 14px;
+    }
+
+    .step-card p {
+      margin: 4px 0 0;
+      color: var(--slate-500);
+      font-size: 12px;
+    }
+
+    .panel {
+      background: var(--white);
+      border-radius: 22px;
+      padding: 22px;
+      box-shadow: var(--shadow);
+      border: 1px solid rgba(15, 23, 42, 0.04);
+    }
+
+    .panel + .panel {
+      margin-top: 16px;
+    }
+
+    .panel h2 {
+      margin: 0 0 8px;
+      font-size: 22px;
+      line-height: 1.4;
+    }
+
+    .panel .subtext {
+      margin: 0 0 18px;
+      color: var(--slate-500);
+      line-height: 1.7;
+      font-size: 14px;
+    }
+
+    .dropzone {
+      border: 2px dashed #93c5fd;
+      background: linear-gradient(180deg, #eff6ff 0%, #f8fbff 100%);
+      border-radius: 18px;
+      padding: 24px;
+      text-align: center;
+    }
+
+    .dropzone strong {
+      display: block;
+      font-size: 18px;
+      margin-bottom: 10px;
+    }
+
+    .dropzone p {
+      margin: 0 0 14px;
+      color: var(--slate-500);
+      line-height: 1.7;
+    }
+
+    .file-input {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: var(--navy-950);
+      color: var(--white);
+      font-weight: 600;
+      cursor: pointer;
+      border: none;
+    }
+
+    .file-input input {
+      display: none;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .stat-card {
+      border: 1px solid var(--slate-200);
+      border-radius: 16px;
+      padding: 16px;
+      background: linear-gradient(180deg, var(--white) 0%, #fafcff 100%);
+    }
+
+    .stat-card .label {
+      font-size: 12px;
+      color: var(--slate-500);
+      margin-bottom: 6px;
+    }
+
+    .stat-card .value {
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--navy-950);
+    }
+
+    .inline-badges,
+    .label-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .label-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      transition: 0.18s ease;
+    }
+
+    .label-chip span.count {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.65);
+    }
+
+    .label-chip.inactive {
+      filter: saturate(0.75);
+      opacity: 0.78;
+    }
+
+    .label-chip.active {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 22px rgba(15, 23, 42, 0.1);
+    }
+
+    .label-chip.static {
+      cursor: default;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .toolbar-left,
+    .toolbar-right {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    input[type="text"],
+    input[type="search"],
+    textarea {
+      width: 100%;
+      border: 1px solid var(--slate-300);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 14px;
+      color: var(--navy-950);
+      background: var(--white);
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    input[type="text"]:focus,
+    input[type="search"]:focus,
+    textarea:focus {
+      border-color: #60a5fa;
+      box-shadow: 0 0 0 4px rgba(96, 165, 250, 0.18);
+    }
+
+    textarea {
+      min-height: 220px;
+      resize: vertical;
+      line-height: 1.7;
+      font-family: inherit;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 12px;
+      padding: 11px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.18s ease;
+      background: var(--navy-950);
+      color: var(--white);
+    }
+
+    .btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 22px rgba(15, 23, 42, 0.16);
+    }
+
+    .btn:disabled {
+      opacity: 0.52;
+      cursor: not-allowed;
+      box-shadow: none;
+      transform: none;
+    }
+
+    .btn.secondary {
+      background: var(--white);
+      color: var(--navy-950);
+      border: 1px solid var(--slate-300);
+    }
+
+    .btn.green {
+      background: linear-gradient(135deg, #059669, #10b981);
+    }
+
+    .btn.ghost {
+      background: transparent;
+      color: var(--navy-950);
+      border: 1px dashed var(--slate-300);
+    }
+
+    .layout-two,
+    .layout-split {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .layout-two > .col,
+    .layout-split > .col {
+      flex: 1 1 360px;
+      min-width: 0;
+    }
+
+    .list-shell {
+      border: 1px solid var(--slate-200);
+      border-radius: 16px;
+      overflow: hidden;
+      background: var(--white);
+    }
+
+    .scroll-area {
+      max-height: 420px;
+      overflow-y: auto;
+      background: linear-gradient(180deg, #ffffff 0%, #fbfdff 100%);
+    }
+
+    .contact-row {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--slate-100);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .contact-row:hover {
+      background: #f8fbff;
+    }
+
+    .contact-row:last-child {
+      border-bottom: none;
+    }
+
+    .contact-row.selected {
+      background: #eff6ff;
+    }
+
+    .contact-row.preview-active {
+      background: linear-gradient(90deg, rgba(37, 99, 235, 0.08), rgba(37, 99, 235, 0.03));
+      border-left: 4px solid #2563eb;
+      padding-left: 12px;
+    }
+
+    .contact-main {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .contact-title {
+      font-weight: 700;
+      margin-bottom: 6px;
+      word-break: break-word;
+    }
+
+    .contact-meta {
+      font-size: 13px;
+      color: var(--slate-500);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      line-height: 1.6;
+    }
+
+    .checkbox {
+      margin-top: 4px;
+      width: 18px;
+      height: 18px;
+      accent-color: #1d4ed8;
+      flex-shrink: 0;
+    }
+
+    .preview-card {
+      border: 1px solid var(--slate-200);
+      border-radius: 18px;
+      padding: 16px;
+      background: linear-gradient(180deg, #ffffff 0%, #fafcff 100%);
+      height: 100%;
+    }
+
+    .preview-header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .preview-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 800;
+    }
+
+    .preview-box {
+      background: var(--slate-50);
+      border: 1px solid var(--slate-200);
+      border-radius: 16px;
+      padding: 16px;
+      min-height: 280px;
+      white-space: pre-wrap;
+      line-height: 1.75;
+      font-size: 14px;
+      overflow-wrap: anywhere;
+    }
+
+    .helper {
+      color: var(--slate-500);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .notice {
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 14px;
+      line-height: 1.7;
+      border: 1px solid;
+      margin-top: 14px;
+    }
+
+    .notice.info {
+      background: #eff6ff;
+      border-color: #bfdbfe;
+      color: #1e40af;
+    }
+
+    .notice.warn {
+      background: #fff7ed;
+      border-color: #fdba74;
+      color: #9a3412;
+    }
+
+    .notice.success {
+      background: #ecfdf5;
+      border-color: #86efac;
+      color: #166534;
+    }
+
+    .field {
+      margin-bottom: 16px;
+    }
+
+    .field label {
+      display: block;
+      font-weight: 700;
+      font-size: 14px;
+      margin-bottom: 8px;
+    }
+
+    .footer-nav {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .code-wrap {
+      margin-top: 16px;
+      border: 1px solid var(--slate-200);
+      border-radius: 16px;
+      overflow: hidden;
+    }
+
+    details summary {
+      cursor: pointer;
+      font-weight: 800;
+      padding: 14px 16px;
+      background: #f8fafc;
+      list-style: none;
+      user-select: none;
+    }
+
+    details summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .code-block {
+      margin: 0;
+      padding: 18px;
+      white-space: pre-wrap;
+      overflow: auto;
+      background: #0b1220;
+      color: #dbeafe;
+      font-size: 13px;
+      line-height: 1.75;
+    }
+
+    .link-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-top: 14px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: var(--slate-100);
+      color: var(--slate-700);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .empty-state {
+      padding: 24px;
+      text-align: center;
+      color: var(--slate-500);
+      line-height: 1.8;
+    }
+
+    .small {
+      font-size: 12px;
+      color: var(--slate-500);
+    }
+
+    .mt-12 {
+      margin-top: 12px;
+    }
+
+    @media (max-width: 640px) {
+      .app-shell {
+        padding: 18px 12px 32px;
+      }
+
+      .hero {
+        padding: 20px;
+      }
+
+      .panel {
+        padding: 18px;
+      }
+
+      .preview-box {
+        min-height: 220px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useMemo, useState, useEffect } = React;
+
+    const KNOWN_LABELS = [
+      "収益用地",
+      "マンション用地",
+      "戸建用地",
+      "戸建",
+      "一棟収益",
+      "区分（～10,000万円）",
+      "区分（10,000万円～）",
+      "区分OC",
+      "区分店舗",
+      "仲介",
+      "ロードサイド・工場用地",
+      "古アパート 立ち退き",
+      "特殊",
+      "エンド（お客様）",
+      "エンド（知り合い）",
+    ];
+
+    const LABEL_COLOR_MAP = {
+      "収益用地": { bg: "#dbeafe", border: "#93c5fd", color: "#1d4ed8" },
+      "マンション用地": { bg: "#e0f2fe", border: "#7dd3fc", color: "#0369a1" },
+      "戸建用地": { bg: "#ede9fe", border: "#c4b5fd", color: "#6d28d9" },
+      "戸建": { bg: "#fae8ff", border: "#e9a8fd", color: "#a21caf" },
+      "一棟収益": { bg: "#fce7f3", border: "#f9a8d4", color: "#be185d" },
+      "区分（～10,000万円）": { bg: "#fee2e2", border: "#fca5a5", color: "#b91c1c" },
+      "区分（10,000万円～）": { bg: "#ffedd5", border: "#fdba74", color: "#c2410c" },
+      "区分OC": { bg: "#fef3c7", border: "#fcd34d", color: "#b45309" },
+      "区分店舗": { bg: "#ecfccb", border: "#bef264", color: "#4d7c0f" },
+      "仲介": { bg: "#dcfce7", border: "#86efac", color: "#15803d" },
+      "ロードサイド・工場用地": { bg: "#cffafe", border: "#67e8f9", color: "#0f766e" },
+      "古アパート 立ち退き": { bg: "#e0e7ff", border: "#a5b4fc", color: "#4338ca" },
+      "特殊": { bg: "#ede9fe", border: "#ddd6fe", color: "#7c3aed" },
+      "エンド（お客様）": { bg: "#fef2f2", border: "#fecaca", color: "#dc2626" },
+      "エンド（知り合い）": { bg: "#f1f5f9", border: "#cbd5e1", color: "#334155" },
+    };
+
+    const APPS_SCRIPT_URL = "https://script.google.com/home/projects/create";
+
+    function normalizeValue(value) {
+      if (value === null || value === undefined) return "";
+      return String(value).replace(/^\uFEFF/, "").trim();
+    }
+
+    function parseLabels(raw) {
+      const value = normalizeValue(raw);
+      if (!value) return [];
+      return value
+        .split(" ::: ")
+        .map((item) => item.trim())
+        .filter((item) => item && item !== "* myContacts");
+    }
+
+    function extractDriveFolderId(input) {
+      const text = normalizeValue(input);
+      if (!text) return "";
+
+      const folderMatch = text.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+      if (folderMatch && folderMatch[1]) return folderMatch[1];
+
+      const idQueryMatch = text.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      if (idQueryMatch && idQueryMatch[1]) return idQueryMatch[1];
+
+      const rawIdMatch = text.match(/^[-\w]{10,}$/);
+      if (rawIdMatch) return text;
+
+      return text;
+    }
+
+    function formatBytes(bytes) {
+      const value = Number(bytes || 0);
+      if (!value) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB'];
+      let size = value;
+      let unitIndex = 0;
+      while (size >= 1024 && unitIndex < units.length - 1) {
+        size /= 1024;
+        unitIndex += 1;
+      }
+      const precision = unitIndex === 0 ? 0 : size >= 100 ? 0 : size >= 10 ? 1 : 2;
+      return `${size.toFixed(precision)} ${units[unitIndex]}`;
+    }
+
+    function readFileAsAttachment(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const result = typeof reader.result === 'string' ? reader.result : '';
+            const commaIndex = result.indexOf(',');
+            const base64Data = commaIndex >= 0 ? result.slice(commaIndex + 1) : result;
+            resolve({
+              name: file.name || 'attachment',
+              mimeType: file.type || 'application/octet-stream',
+              size: file.size || 0,
+              base64Data,
+            });
+          } catch (error) {
+            reject(error);
+          }
+        };
+        reader.onerror = () => {
+          reject(reader.error || new Error(`${file.name || 'ファイル'} の読み込みに失敗しました。`));
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function buildSalutation(contact) {
+      const lines = [];
+      if (contact?.orgName) lines.push(contact.orgName);
+      if (contact?.lastName) lines.push(`${contact.lastName} 様`);
+      return lines.length ? `${lines.join("\n")}\n\n` : "";
+    }
+
+    function buildFullBody(contact, bodyTemplate) {
+      return `${buildSalutation(contact)}${bodyTemplate || ""}`;
+    }
+
+    function getLabelColor(label) {
+      return LABEL_COLOR_MAP[label] || { bg: "#eff6ff", border: "#bfdbfe", color: "#1d4ed8" };
+    }
+
+    function buildGasScript(recipients, subject, bodyTemplate, attachmentMode, localAttachments, driveFolderId) {
+      const recipientData = recipients.map((item) => ({
+        email: item.email,
+        orgName: item.orgName,
+        lastName: item.lastName,
+      }));
+
+      const attachmentData = (localAttachments || []).map((item) => ({
+        name: item.name,
+        mimeType: item.mimeType,
+        base64Data: item.base64Data,
+      }));
+
+      const recipientJson = JSON.stringify(recipientData, null, 2);
+      const subjectJson = JSON.stringify(subject || "");
+      const bodyJson = JSON.stringify(bodyTemplate || "");
+      const attachmentModeJson = JSON.stringify(attachmentMode || "none");
+      const localAttachmentsJson = JSON.stringify(attachmentData, null, 2);
+      const driveFolderJson = JSON.stringify(driveFolderId || "");
+
+      return `function createBulkDrafts() {
+  // 1. 送信先一覧（JSON配列）
+  var recipients = ${recipientJson};
+
+  // 2. メール件名（文字列）
+  var subject = ${subjectJson};
+
+  // 3. 本文テンプレート（文字列、宛名より下の部分）
+  var bodyTemplate = ${bodyJson};
+
+  // 4. 添付方法（local / drive / none）
+  var attachmentMode = ${attachmentModeJson};
+
+  // 5. 画面で添付したファイル一覧（JSON配列）
+  var localAttachments = ${localAttachmentsJson};
+
+  // 6. Google DriveフォルダID（Drive添付を使う場合のみ）
+  var driveFolderId = ${driveFolderJson};
+
+  var attachments = [];
+  var successCount = 0;
+  var failureCount = 0;
+
+  if (attachmentMode === 'local' && localAttachments.length > 0) {
+    try {
+      for (var a = 0; a < localAttachments.length; a++) {
+        var fileData = localAttachments[a];
+        var decodedBytes = Utilities.base64Decode(fileData.base64Data);
+        var blob = Utilities.newBlob(
+          decodedBytes,
+          fileData.mimeType || 'application/octet-stream',
+          fileData.name || ('attachment-' + (a + 1))
+        );
+        attachments.push(blob);
+      }
+      Logger.log('画面添付ファイル数: ' + attachments.length);
+    } catch (attachmentError) {
+      Logger.log('画面添付ファイル復元エラー: ' + attachmentError);
+      attachments = [];
+    }
+  } else if (attachmentMode === 'drive' && driveFolderId) {
+    try {
+      var folder = DriveApp.getFolderById(driveFolderId);
+      var files = folder.getFiles();
+      while (files.hasNext()) {
+        var file = files.next();
+        attachments.push(file.getBlob());
+      }
+      Logger.log('Drive添付ファイル数: ' + attachments.length);
+    } catch (attachmentError) {
+      Logger.log('Drive添付ファイル取得エラー: ' + attachmentError);
+      attachments = [];
+    }
+  } else {
+    Logger.log('添付ファイルなしで実行します。');
+  }
+
+  for (var i = 0; i < recipients.length; i++) {
+    var recipient = recipients[i];
+
+    try {
+      var salutationLines = [];
+      if (recipient.orgName) {
+        salutationLines.push(recipient.orgName);
+      }
+      if (recipient.lastName) {
+        salutationLines.push(recipient.lastName + ' 様');
+      }
+
+      var salutation = salutationLines.length ? salutationLines.join('\\n') + '\\n\\n' : '';
+      var fullBody = salutation + bodyTemplate;
+
+      var options = {};
+      if (attachments.length > 0) {
+        options.attachments = attachments;
+      }
+
+      GmailApp.createDraft(recipient.email, subject, fullBody, options);
+      successCount++;
+      Logger.log('作成成功 (' + successCount + '/' + recipients.length + '): ' + recipient.email);
+    } catch (mailError) {
+      failureCount++;
+      Logger.log('作成失敗: ' + recipient.email + ' / ' + mailError);
+    }
+  }
+
+  Logger.log('完了: 成功 ' + successCount + ' 件 / 失敗 ' + failureCount + ' 件');
+}`;
+    }
+
+    function LabelChip({ label, count, active, onClick, staticMode = false }) {
+      const colors = getLabelColor(label);
+      const className = [
+        "label-chip",
+        active ? "active" : "inactive",
+        staticMode ? "static" : "",
+      ].join(" ").trim();
+
+      const commonStyle = {
+        background: colors.bg,
+        borderColor: colors.border,
+        color: colors.color,
+      };
+
+      if (staticMode && !onClick) {
+        return (
+          <span className={className} style={commonStyle}>
+            <span>{label}</span>
+            {typeof count === "number" && <span className="count">{count}</span>}
+          </span>
+        );
+      }
+
+      return (
+        <button
+          type="button"
+          className={className}
+          onClick={onClick}
+          style={commonStyle}
+        >
+          <span>{label}</span>
+          {typeof count === "number" && <span className="count">{count}</span>}
+        </button>
+      );
+    }
+
+    function App() {
+      const [contacts, setContacts] = useState([]);
+      const [parseInfo, setParseInfo] = useState({ totalRows: 0, validContacts: 0, skippedNoEmail: 0 });
+      const [fileName, setFileName] = useState("");
+      const [selectedLabels, setSelectedLabels] = useState([]);
+      const [searchKeyword, setSearchKeyword] = useState("");
+      const [selectedMap, setSelectedMap] = useState({});
+      const [subject, setSubject] = useState("");
+      const [bodyTemplate, setBodyTemplate] = useState("");
+      const [attachmentMode, setAttachmentMode] = useState("local");
+      const [driveInput, setDriveInput] = useState("");
+      const [localAttachments, setLocalAttachments] = useState([]);
+      const [isReadingAttachments, setIsReadingAttachments] = useState(false);
+      const [attachmentInputKey, setAttachmentInputKey] = useState(0);
+      const [currentStep, setCurrentStep] = useState(1);
+      const [generatedScript, setGeneratedScript] = useState("");
+      const [previewIndex, setPreviewIndex] = useState(0);
+      const [copyMessage, setCopyMessage] = useState("");
+      const [errorMessage, setErrorMessage] = useState("");
+
+      const driveFolderId = useMemo(() => extractDriveFolderId(driveInput), [driveInput]);
+      const localAttachmentStats = useMemo(() => {
+        const totalBytes = localAttachments.reduce((sum, item) => sum + (item.size || 0), 0);
+        const embeddedCharCount = localAttachments.reduce((sum, item) => sum + ((item.base64Data || "").length), 0);
+        return {
+          count: localAttachments.length,
+          totalBytes,
+          embeddedCharCount,
+        };
+      }, [localAttachments]);
+
+      const labelCounts = useMemo(() => {
+        const counts = {};
+        contacts.forEach((contact) => {
+          contact.labels.forEach((label) => {
+            counts[label] = (counts[label] || 0) + 1;
+          });
+        });
+        return counts;
+      }, [contacts]);
+
+      const availableLabels = useMemo(() => {
+        const fromData = Object.keys(labelCounts).filter((label) => label && labelCounts[label] > 0);
+        const knownInData = KNOWN_LABELS.filter((label) => fromData.includes(label));
+        const extras = fromData.filter((label) => !KNOWN_LABELS.includes(label)).sort((a, b) => a.localeCompare(b, "ja"));
+        return [...knownInData, ...extras];
+      }, [labelCounts]);
+
+      const filteredContacts = useMemo(() => {
+        const keyword = searchKeyword.trim().toLowerCase();
+        return contacts.filter((contact) => {
+          const labelMatch = selectedLabels.length === 0 || contact.labels.some((label) => selectedLabels.includes(label));
+          const searchable = [contact.orgName, contact.lastName, contact.email].join(" ").toLowerCase();
+          const keywordMatch = !keyword || searchable.includes(keyword);
+          return labelMatch && keywordMatch;
+        });
+      }, [contacts, selectedLabels, searchKeyword]);
+
+      const selectedContacts = useMemo(() => contacts.filter((contact) => selectedMap[contact.id]), [contacts, selectedMap]);
+
+      const selectedCount = selectedContacts.length;
+      const visibleSelectedCount = useMemo(() => filteredContacts.filter((contact) => selectedMap[contact.id]).length, [filteredContacts, selectedMap]);
+      const previewContact = selectedContacts[previewIndex] || selectedContacts[0] || null;
+      const firstSelectedContact = selectedContacts[0] || null;
+      const selectedRecipientSignature = useMemo(() => selectedContacts.map((contact) => contact.id).join("|"), [selectedContacts]);
+      const localAttachmentSignature = useMemo(() => localAttachments.map((item) => `${item.name}:${item.size}:${(item.base64Data || "").length}`).join("|"), [localAttachments]);
+      const hasLocalAttachments = attachmentMode === "local" && localAttachmentStats.count > 0;
+      const hasDriveAttachments = attachmentMode === "drive" && !!driveFolderId;
+      const attachmentMethodLabel = attachmentMode === "local"
+        ? (localAttachmentStats.count > 0 ? "この画面で添付" : "添付なし")
+        : attachmentMode === "drive"
+          ? (driveFolderId ? "Google Driveフォルダ" : "添付なし")
+          : "添付なし";
+
+      const stepCompletion = {
+        1: contacts.length > 0,
+        2: selectedCount > 0,
+        3: selectedCount > 0 && subject.trim() !== "" && bodyTemplate.trim() !== "",
+        4: generatedScript.trim() !== "",
+      };
+
+      useEffect(() => {
+        if (previewIndex > 0 && previewIndex >= selectedContacts.length) {
+          setPreviewIndex(Math.max(0, selectedContacts.length - 1));
+        }
+      }, [previewIndex, selectedContacts.length]);
+
+      useEffect(() => {
+        if (!copyMessage) return;
+        const timer = window.setTimeout(() => setCopyMessage(""), 2200);
+        return () => window.clearTimeout(timer);
+      }, [copyMessage]);
+
+      useEffect(() => {
+        if (!generatedScript) return;
+        setGeneratedScript("");
+        setCopyMessage("");
+      }, [selectedRecipientSignature, subject, bodyTemplate, attachmentMode, driveFolderId, localAttachmentSignature]);
+
+      function resetDownstreamState() {
+        setSelectedLabels([]);
+        setSearchKeyword("");
+        setSelectedMap({});
+        setSubject("");
+        setBodyTemplate("");
+        setAttachmentMode("local");
+        setDriveInput("");
+        setLocalAttachments([]);
+        setIsReadingAttachments(false);
+        setAttachmentInputKey((prev) => prev + 1);
+        setGeneratedScript("");
+        setPreviewIndex(0);
+        setCopyMessage("");
+      }
+
+      function handleCsvUpload(event) {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+
+        setErrorMessage("");
+        setFileName(file.name);
+
+        Papa.parse(file, {
+          header: true,
+          skipEmptyLines: true,
+          transformHeader: (header) => normalizeValue(header),
+          complete: (results) => {
+            try {
+              const rows = Array.isArray(results.data) ? results.data : [];
+              const nextContacts = [];
+              let skippedNoEmail = 0;
+
+              rows.forEach((row, index) => {
+                const email = normalizeValue(row["E-mail 1 - Value"]);
+                if (!email) {
+                  skippedNoEmail += 1;
+                  return;
+                }
+
+                nextContacts.push({
+                  id: `row-${index}`,
+                  orgName: normalizeValue(row["Organization Name"]),
+                  lastName: normalizeValue(row["Last Name"]),
+                  email,
+                  labels: parseLabels(row["Labels"]),
+                });
+              });
+
+              setContacts(nextContacts);
+              setParseInfo({
+                totalRows: rows.length,
+                validContacts: nextContacts.length,
+                skippedNoEmail,
+              });
+              resetDownstreamState();
+              setCurrentStep(1);
+            } catch (error) {
+              setErrorMessage(`CSVの読み込み中にエラーが発生しました: ${error.message || error}`);
+            }
+          },
+          error: (error) => {
+            setErrorMessage(`CSVの解析に失敗しました: ${error.message || error}`);
+          },
+        });
+      }
+
+      function toggleLabel(label) {
+        setSelectedLabels((prev) => prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label]);
+      }
+
+      function toggleContact(id) {
+        setSelectedMap((prev) => ({ ...prev, [id]: !prev[id] }));
+      }
+
+      function selectVisible(value) {
+        setSelectedMap((prev) => {
+          const next = { ...prev };
+          filteredContacts.forEach((contact) => {
+            next[contact.id] = value;
+          });
+          return next;
+        });
+      }
+
+      function handleAttachmentModeChange(mode) {
+        setAttachmentMode(mode);
+        setErrorMessage("");
+      }
+
+      async function handleLocalAttachmentUpload(event) {
+        const files = Array.from((event.target && event.target.files) || []);
+        if (!files.length) return;
+
+        setErrorMessage("");
+        setIsReadingAttachments(true);
+
+        try {
+          const nextFiles = await Promise.all(files.map((file) => readFileAsAttachment(file)));
+          setLocalAttachments(nextFiles);
+        } catch (error) {
+          setErrorMessage(`添付ファイルの読み込み中にエラーが発生しました: ${error.message || error}`);
+        } finally {
+          setIsReadingAttachments(false);
+          setAttachmentInputKey((prev) => prev + 1);
+        }
+      }
+
+      function handleClearLocalAttachments() {
+        setLocalAttachments([]);
+        setAttachmentInputKey((prev) => prev + 1);
+      }
+
+      function goToStep(step) {
+        if (step === 1) {
+          setCurrentStep(step);
+          return;
+        }
+        if (step === 2 && contacts.length > 0) {
+          setCurrentStep(step);
+          return;
+        }
+        if (step >= 3 && selectedCount > 0) {
+          setCurrentStep(step);
+        }
+      }
+
+      function handleGenerateScript() {
+        if (selectedCount === 0) {
+          setErrorMessage("送信先が選択されていません。Step 2で送信先を選択してください。");
+          return;
+        }
+        if (isReadingAttachments) {
+          setErrorMessage("添付ファイルを読み込み中です。完了してから再度実行してください。");
+          return;
+        }
+        setErrorMessage("");
+        const script = buildGasScript(selectedContacts, subject, bodyTemplate, attachmentMode, localAttachments, driveFolderId);
+        setGeneratedScript(script);
+        setCurrentStep(4);
+      }
+
+      async function handleCopyScript() {
+        if (!generatedScript) return;
+        try {
+          await navigator.clipboard.writeText(generatedScript);
+          setCopyMessage("コードをコピーしました。");
+        } catch (error) {
+          const textarea = document.createElement("textarea");
+          textarea.value = generatedScript;
+          document.body.appendChild(textarea);
+          textarea.select();
+          document.execCommand("copy");
+          document.body.removeChild(textarea);
+          setCopyMessage("コードをコピーしました。");
+        }
+      }
+
+      const steps = [
+        { id: 1, title: "Step 1", subtitle: "CSV読込" },
+        { id: 2, title: "Step 2", subtitle: "送信先選択" },
+        { id: 3, title: "Step 3", subtitle: "メール作成" },
+        { id: 4, title: "Step 4", subtitle: "確認・実行" },
+      ];
+
+      return (
+        <div className="app-shell">
+          <section className="hero">
+            <h1>Gmail下書き一括作成ツール</h1>
+            <p>
+              ブルーオーク株式会社向け。Google連絡先のCSVから送信先を絞り込み、宛名付き個別メールの本文と、
+              この画面で選んだ添付ファイルまたはGoogle Driveフォルダのファイルを使って、Gmail下書きをまとめて作成するGoogle Apps Scriptを生成します。
+            </p>
+          </section>
+
+          <div className="step-indicator">
+            {steps.map((step) => {
+              const done = stepCompletion[step.id];
+              const disabled = (step.id === 2 && contacts.length === 0) || (step.id >= 3 && selectedCount === 0);
+              return (
+                <div
+                  key={step.id}
+                  className={`step-card ${currentStep === step.id ? "current" : ""} ${disabled ? "disabled" : ""}`}
+                  onClick={() => !disabled && goToStep(step.id)}
+                >
+                  <div className={`step-badge ${done ? "done" : ""}`}>{done ? "✓" : step.id}</div>
+                  <div>
+                    <h3>{step.title}</h3>
+                    <p>{step.subtitle}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {errorMessage && <div className="notice warn">{errorMessage}</div>}
+
+          {currentStep === 1 && (
+            <section className="panel">
+              <h2>Step 1：CSV読込</h2>
+              <p className="subtext">
+                Google連絡先からエクスポートしたCSVを読み込みます。メールアドレスがない行は自動でスキップし、件数とラベルの内訳を表示します。
+              </p>
+
+              <div className="dropzone">
+                <strong>CSVファイルを選択してください</strong>
+                <p>Google連絡先CSVの主要フィールド（Organization Name / Last Name / E-mail 1 - Value / Labels）を利用します。</p>
+                <label className="file-input">
+                  <input type="file" accept=".csv,text/csv" onChange={handleCsvUpload} />
+                  CSVをアップロード
+                </label>
+                {fileName && <div className="mt-12 small">読み込み対象: {fileName}</div>}
+              </div>
+
+              {contacts.length > 0 && (
+                <>
+                  <div className="summary-grid">
+                    <div className="stat-card">
+                      <div className="label">CSV行数</div>
+                      <div className="value">{parseInfo.totalRows}</div>
+                    </div>
+                    <div className="stat-card">
+                      <div className="label">有効送信先</div>
+                      <div className="value">{parseInfo.validContacts}</div>
+                    </div>
+                    <div className="stat-card">
+                      <div className="label">メールアドレスなしでスキップ</div>
+                      <div className="value">{parseInfo.skippedNoEmail}</div>
+                    </div>
+                  </div>
+
+                  <div className="panel" style={{ marginTop: 18, padding: 18 }}>
+                    <h2 style={{ fontSize: 18, marginBottom: 10 }}>ラベル内訳</h2>
+                    <div className="label-group">
+                      {availableLabels.length > 0 ? availableLabels.map((label) => (
+                        <LabelChip key={label} label={label} count={labelCounts[label] || 0} active={true} staticMode />
+                      )) : <div className="helper">ラベル付きデータは見つかりませんでした。</div>}
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <div className="footer-nav">
+                <div className="helper">読み込み結果を確認してから次へ進んでください。</div>
+                <button className="btn" onClick={() => goToStep(2)} disabled={contacts.length === 0}>次へ進む</button>
+              </div>
+            </section>
+          )}
+
+          {currentStep === 2 && (
+            <section className="panel">
+              <h2>Step 2：送信先選択</h2>
+              <p className="subtext">
+                ラベルの複数選択で絞り込み、会社名・担当者名・メールアドレスで検索できます。表示中の送信先を一括選択／解除でき、一覧は1画面でスクロール確認できます。
+              </p>
+
+              <div className="field">
+                <label>ラベルフィルター（複数選択可）</label>
+                <div className="label-group">
+                  {availableLabels.length > 0 ? availableLabels.map((label) => (
+                    <LabelChip
+                      key={label}
+                      label={label}
+                      count={labelCounts[label] || 0}
+                      active={selectedLabels.includes(label)}
+                      onClick={() => toggleLabel(label)}
+                    />
+                  )) : <div className="helper">読み込んだCSVに有効なラベルが見つかりませんでした。</div>}
+                </div>
+              </div>
+
+              <div className="toolbar">
+                <div className="toolbar-left" style={{ flex: 1 }}>
+                  <input
+                    type="search"
+                    placeholder="企業名・担当者名・メールアドレスで検索"
+                    value={searchKeyword}
+                    onChange={(e) => setSearchKeyword(e.target.value)}
+                  />
+                </div>
+                <div className="toolbar-right">
+                  <button className="btn secondary" onClick={() => selectVisible(true)} disabled={filteredContacts.length === 0}>表示中を全選択</button>
+                  <button className="btn secondary" onClick={() => selectVisible(false)} disabled={filteredContacts.length === 0}>表示中を解除</button>
+                </div>
+              </div>
+
+              <div className="toolbar">
+                <div className="toolbar-left">
+                  <span className="pill">表示中 {filteredContacts.length} 件</span>
+                  <span className="pill">表示中から選択済み {visibleSelectedCount} 件</span>
+                  <span className="pill">全体の選択中 {selectedCount} 件</span>
+                </div>
+                <div className="toolbar-right small">ラベル複数選択時は OR 条件で絞り込みます。</div>
+              </div>
+
+              <div className="list-shell">
+                <div className="scroll-area">
+                  {filteredContacts.length > 0 ? filteredContacts.map((contact) => (
+                    <div
+                      key={contact.id}
+                      className={`contact-row ${selectedMap[contact.id] ? "selected" : ""}`}
+                      onClick={() => toggleContact(contact.id)}
+                    >
+                      <input
+                        className="checkbox"
+                        type="checkbox"
+                        checked={!!selectedMap[contact.id]}
+                        onChange={() => toggleContact(contact.id)}
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                      <div className="contact-main">
+                        <div className="contact-title">{contact.orgName || "（企業名なし）"}</div>
+                        <div className="contact-meta">
+                          <span>{contact.lastName ? `${contact.lastName} 様` : "担当者名なし"}</span>
+                          <span>{contact.email}</span>
+                        </div>
+                        <div className="label-group mt-12">
+                          {contact.labels.length > 0 ? contact.labels.map((label) => (
+                            <LabelChip key={`${contact.id}-${label}`} label={label} active={true} staticMode />
+                          )) : <span className="small">ラベルなし</span>}
+                        </div>
+                      </div>
+                    </div>
+                  )) : (
+                    <div className="empty-state">条件に一致する送信先がありません。ラベルまたは検索条件を見直してください。</div>
+                  )}
+                </div>
+              </div>
+
+              <div className="footer-nav">
+                <button className="btn secondary" onClick={() => goToStep(1)}>← CSV読込へ戻る</button>
+                <button className="btn" onClick={() => goToStep(3)} disabled={selectedCount === 0}>メール作成へ進む →</button>
+              </div>
+            </section>
+          )}
+
+          {currentStep === 3 && (
+            <section className="panel">
+              <h2>Step 3：メール作成</h2>
+              <p className="subtext">
+                件名、本文テンプレート、添付方法を設定します。この画面でファイルを添付する方法と、従来どおりGoogle Driveフォルダから添付する方法の両方に対応しています。右側で1件目の宛名込みプレビューを確認できます。
+              </p>
+
+              <div className="layout-two">
+                <div className="col">
+                  <div className="field">
+                    <label>件名</label>
+                    <input
+                      type="text"
+                      placeholder="例：物件資料のご紹介"
+                      value={subject}
+                      onChange={(e) => setSubject(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="field">
+                    <label>本文テンプレート（宛名より下の部分のみ）</label>
+                    <textarea
+                      placeholder={"例：\nいつもお世話になっております。\nブルーオーク株式会社です。\n\n物件資料をお送りいたします。ご検討のほどよろしくお願いいたします。"}
+                      value={bodyTemplate}
+                      onChange={(e) => setBodyTemplate(e.target.value)}
+                    />
+                    <div className="helper">宛名は自動で挿入されます。ここには宛名より下だけを入力してください。</div>
+                  </div>
+
+                  <div className="field">
+                    <label>添付方法</label>
+                    <div className="toolbar-left">
+                      <button
+                        type="button"
+                        className={`btn ${attachmentMode === "local" ? "" : "secondary"}`.trim()}
+                        onClick={() => handleAttachmentModeChange("local")}
+                      >
+                        この画面で添付
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn ${attachmentMode === "drive" ? "" : "secondary"}`.trim()}
+                        onClick={() => handleAttachmentModeChange("drive")}
+                      >
+                        Google Driveフォルダ
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn ${attachmentMode === "none" ? "" : "secondary"}`.trim()}
+                        onClick={() => handleAttachmentModeChange("none")}
+                      >
+                        添付なし
+                      </button>
+                    </div>
+                  </div>
+
+                  {attachmentMode === "local" && (
+                    <div className="field">
+                      <label>添付ファイル（任意・複数選択可）</label>
+                      <div className="toolbar-left">
+                        <label className="file-input">
+                          <input
+                            key={attachmentInputKey}
+                            type="file"
+                            multiple
+                            onChange={handleLocalAttachmentUpload}
+                          />
+                          ファイルを選択
+                        </label>
+                        <button
+                          type="button"
+                          className="btn secondary"
+                          onClick={handleClearLocalAttachments}
+                          disabled={localAttachmentStats.count === 0}
+                        >
+                          添付をクリア
+                        </button>
+                        {isReadingAttachments && <span className="pill">添付を読み込み中...</span>}
+                      </div>
+                      <div className="helper">
+                        この画面で選んだファイルを、生成するGoogle Apps Scriptコードへ埋め込みます。同じ添付ファイルが全送信先の下書きに付きます。
+                      </div>
+                      {localAttachmentStats.count > 0 ? (
+                        <>
+                          <div className="helper mt-12">
+                            選択中: {localAttachmentStats.count} 件 / 合計 {formatBytes(localAttachmentStats.totalBytes)}
+                          </div>
+                          <div className="list-shell" style={{ marginTop: 10 }}>
+                            <div className="scroll-area" style={{ maxHeight: 180 }}>
+                              {localAttachments.map((file, index) => (
+                                <div key={`${file.name}-${index}`} className="contact-row" style={{ cursor: "default" }}>
+                                  <div className="contact-main">
+                                    <div className="contact-title">{file.name}</div>
+                                    <div className="contact-meta">
+                                      <span>{formatBytes(file.size)}</span>
+                                      <span>{file.mimeType || "application/octet-stream"}</span>
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                          <div className="notice warn">
+                            画面添付はファイル内容をコードへ埋め込む方式です。添付が大きいほど生成コードも長くなるため、重い資料が多い場合はGoogle Driveフォルダ方式のほうが扱いやすいです。
+                          </div>
+                        </>
+                      ) : (
+                        <div className="helper mt-12">未選択なら添付なしでGoogle Apps Scriptを生成します。</div>
+                      )}
+                    </div>
+                  )}
+
+                  {attachmentMode === "drive" && (
+                    <div className="field">
+                      <label>添付ファイル用Google Driveフォルダ URL / ID（任意）</label>
+                      <input
+                        type="text"
+                        placeholder="https://drive.google.com/drive/folders/xxxxxxxxxxxx または フォルダID"
+                        value={driveInput}
+                        onChange={(e) => setDriveInput(e.target.value)}
+                      />
+                      <div className="helper">
+                        {driveFolderId ? `生成コードに埋め込むフォルダID: ${driveFolderId}` : "未入力なら添付なしでGoogle Apps Scriptを生成します。"}
+                      </div>
+                    </div>
+                  )}
+
+                  {attachmentMode === "none" && (
+                    <div className="notice info">
+                      添付なしでGoogle Apps Scriptを生成します。件名と本文だけで個別下書きを作成します。
+                    </div>
+                  )}
+                </div>
+
+                <div className="col">
+                  <div className="preview-card">
+                    <div className="preview-header">
+                      <h3 className="preview-title">1件目プレビュー</h3>
+                      <span className="pill">選択中 {selectedCount} 件</span>
+                    </div>
+                    {firstSelectedContact ? (
+                      <>
+                        <div className="helper" style={{ marginBottom: 12 }}>
+                          <strong>件名:</strong> {subject || "（未入力）"}
+                        </div>
+                        <div className="preview-box">{buildFullBody(firstSelectedContact, bodyTemplate) || "本文が空です。"}</div>
+                        <div className="helper mt-12">送信先: {firstSelectedContact.email}</div>
+                        <div className="helper mt-12">
+                          <strong>添付方法:</strong> {attachmentMethodLabel}
+                          {attachmentMode === "local" && localAttachmentStats.count > 0 ? ` / ${localAttachmentStats.count}件 / ${formatBytes(localAttachmentStats.totalBytes)}` : ""}
+                          {attachmentMode === "drive" && driveFolderId ? ` / フォルダID: ${driveFolderId}` : ""}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="empty-state">Step 2で送信先を選ぶと、ここに宛名込みプレビューが表示されます。</div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {!subject.trim() && (
+                <div className="notice info">件名が未入力でもコード生成はできますが、通常は件名を設定してから進むことをおすすめします。</div>
+              )}
+              {!bodyTemplate.trim() && (
+                <div className="notice info">本文テンプレートが空だと、宛名のみの下書きが作成されます。</div>
+              )}
+
+              <div className="footer-nav">
+                <button className="btn secondary" onClick={() => goToStep(2)}>← 送信先選択へ戻る</button>
+                <button className="btn" onClick={() => goToStep(4)} disabled={selectedCount === 0 || isReadingAttachments}>確認画面へ進む →</button>
+              </div>
+            </section>
+          )}
+
+          {currentStep === 4 && (
+            <section className="panel">
+              <h2>Step 4：確認・実行</h2>
+              <p className="subtext">
+                送信先件数と添付設定を確認し、←→で全件プレビューを切り替えられます。問題なければGoogle Apps Scriptを生成してコピーしてください。
+              </p>
+
+              <div className="summary-grid">
+                <div className="stat-card">
+                  <div className="label">送信先件数</div>
+                  <div className="value">{selectedCount}</div>
+                </div>
+                <div className="stat-card">
+                  <div className="label">添付方法</div>
+                  <div className="value" style={{ fontSize: 22 }}>{attachmentMode === "local" ? "画面添付" : attachmentMode === "drive" ? "Drive" : "なし"}</div>
+                </div>
+                <div className="stat-card">
+                  <div className="label">添付詳細</div>
+                  <div className="value" style={{ fontSize: 18, lineHeight: 1.5 }}>
+                    {attachmentMode === "local"
+                      ? (localAttachmentStats.count > 0 ? `${localAttachmentStats.count}件 / ${formatBytes(localAttachmentStats.totalBytes)}` : "なし")
+                      : attachmentMode === "drive"
+                        ? (driveFolderId ? "フォルダ指定済み" : "なし")
+                        : "なし"}
+                  </div>
+                </div>
+                <div className="stat-card">
+                  <div className="label">件名</div>
+                  <div className="value" style={{ fontSize: 18, lineHeight: 1.5 }}>{subject || "（未入力）"}</div>
+                </div>
+              </div>
+
+              <div className="layout-split" style={{ marginTop: 18 }}>
+                <div className="col">
+                  <div className="preview-card">
+                    <div className="preview-header">
+                      <h3 className="preview-title">全件プレビュー</h3>
+                      <div className="toolbar-right">
+                        <button
+                          className="btn secondary"
+                          onClick={() => setPreviewIndex((prev) => Math.max(0, prev - 1))}
+                          disabled={selectedCount <= 1 || previewIndex === 0}
+                        >
+                          ← 前へ
+                        </button>
+                        <span className="pill">{selectedCount > 0 ? `${previewIndex + 1} / ${selectedCount}` : "0 / 0"}</span>
+                        <button
+                          className="btn secondary"
+                          onClick={() => setPreviewIndex((prev) => Math.min(selectedCount - 1, prev + 1))}
+                          disabled={selectedCount <= 1 || previewIndex >= selectedCount - 1}
+                        >
+                          次へ →
+                        </button>
+                      </div>
+                    </div>
+
+                    {previewContact ? (
+                      <>
+                        <div className="helper" style={{ marginBottom: 12 }}>
+                          <strong>送信先:</strong> {previewContact.email}<br />
+                          <strong>件名:</strong> {subject || "（未入力）"}<br />
+                          <strong>添付方法:</strong> {attachmentMethodLabel}
+                          {attachmentMode === "local" && localAttachmentStats.count > 0 ? ` / ${localAttachmentStats.count}件 / ${formatBytes(localAttachmentStats.totalBytes)}` : ""}
+                          {attachmentMode === "drive" && driveFolderId ? ` / フォルダID: ${driveFolderId}` : ""}
+                        </div>
+                        <div className="preview-box">{buildFullBody(previewContact, bodyTemplate) || "本文が空です。"}</div>
+                      </>
+                    ) : (
+                      <div className="empty-state">選択中の送信先がありません。</div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="col">
+                  <div className="preview-card">
+                    <div className="preview-header">
+                      <h3 className="preview-title">送信先一覧</h3>
+                      <span className="pill">クリックでプレビュー切替</span>
+                    </div>
+                    <div className="list-shell">
+                      <div className="scroll-area">
+                        {selectedContacts.length > 0 ? selectedContacts.map((contact, index) => (
+                          <div
+                            key={contact.id}
+                            className={`contact-row ${index === previewIndex ? "preview-active" : ""}`}
+                            onClick={() => setPreviewIndex(index)}
+                          >
+                            <div className="contact-main">
+                              <div className="contact-title">{contact.orgName || "（企業名なし）"}</div>
+                              <div className="contact-meta">
+                                <span>{contact.lastName ? `${contact.lastName} 様` : "担当者名なし"}</span>
+                                <span>{contact.email}</span>
+                              </div>
+                            </div>
+                          </div>
+                        )) : (
+                          <div className="empty-state">送信先が選択されていません。</div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="footer-nav">
+                <button className="btn secondary" onClick={() => goToStep(3)}>← メール作成へ戻る</button>
+                <button className="btn green" onClick={handleGenerateScript} disabled={selectedCount === 0 || isReadingAttachments}>Google Apps Scriptを生成</button>
+              </div>
+
+              {attachmentMode === "local" && localAttachmentStats.count > 0 && (
+                <div className="notice warn">
+                  画面添付を使う場合、選択ファイルの内容は生成コードへ埋め込まれます。添付が大きいほどコード表示やコピーが重くなるため、その場合はGoogle Driveフォルダ方式へ切り替えると安定しやすいです。
+                </div>
+              )}
+
+              {generatedScript && (
+                <div className="panel" style={{ marginTop: 18, padding: 18 }}>
+                  <h2 style={{ fontSize: 20, marginBottom: 8 }}>生成結果</h2>
+                  <p className="subtext" style={{ marginBottom: 10 }}>
+                    コードをコピーしてApps Scriptへ貼り付け、<code>createBulkDrafts</code> を実行すると、Gmailの下書きフォルダに宛名付き個別メールが作成されます。添付設定は、画面添付・Drive添付・添付なしの選択内容がそのまま反映されます。
+                  </p>
+
+                  <div className="link-row">
+                    <button className="btn" onClick={handleCopyScript}>コードをコピー</button>
+                    <a href={APPS_SCRIPT_URL} target="_blank" rel="noreferrer" className="btn secondary" style={{ textDecoration: "none" }}>Apps Scriptを開く</a>
+                    {copyMessage && <span className="notice success" style={{ marginTop: 0, padding: "8px 12px" }}>{copyMessage}</span>}
+                  </div>
+
+                  <div className="notice info">
+                    実行手順：
+                    <ol style={{ margin: "8px 0 0 18px", padding: 0 }}>
+                      <li>Apps Scriptで新規プロジェクトを作成</li>
+                      <li>既存コードを削除して、このツールで生成したコードを貼り付け</li>
+                      <li><code>createBulkDrafts</code> を選択して実行</li>
+                      <li>{attachmentMode === "drive" && driveFolderId ? "初回のみ Gmail / Drive へのアクセス権を許可" : "初回のみ Gmail へのアクセス権を許可"}</li>
+                    </ol>
+                  </div>
+
+                  <div className="code-wrap">
+                    <details>
+                      <summary>生成されたGoogle Apps Scriptコードを表示</summary>
+                      <pre className="code-block">{generatedScript}</pre>
+                    </details>
+                  </div>
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+  </script>
+</body>
+</html>
